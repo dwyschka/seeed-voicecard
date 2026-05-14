@@ -79,7 +79,7 @@
 
 		sound_overlay: __overlay__ {
 			compatible = "seeed-voicecard";
-			seeed-voice-card,name = "seeed-8mic-voicecard"; 
+			seeed-voice-card,name = "seeed-8mic-vc";
 			seeed-voice-card,channels-playback-override = <8>;
 			seeed-voice-card,channels-capture-override  = <8>;
 			#address-cells = <1>;

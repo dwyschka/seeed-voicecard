@@ -89,7 +89,7 @@ function check_kernel_headers() {
 which apt &>/dev/null
 if [[ $? -eq 0 ]]; then
   apt-get update -y
-  apt-get -y install dkms git i2c-tools libasound2-plugins build-essential
+  apt-get -y install dkms git i2c-tools libasound2-plugins build-essential device-tree-compiler
 
   if [ "$OS_ID" = "raspbian" ] || apt-cache show raspberrypi-kernel-headers &>/dev/null 2>&1; then
     # Raspberry Pi OS / Raspbian (with Pi repos)
@@ -144,6 +144,14 @@ function install_module {
 
 install_module "./" "seeed-voicecard"
 
+
+# compile and install dtbos from source so the card names are correct
+for dts in seeed-2mic-voicecard-overlay.dts seeed-4mic-voicecard-overlay.dts seeed-8mic-voicecard-overlay.dts; do
+  dtbo="${dts%-overlay.dts}.dtbo"
+  dtc -@ -I dts -O dtb -o "$dtbo" "$dts" 2>/dev/null || {
+    echo "Warning: dtc failed for $dts, using pre-built $dtbo"
+  }
+done
 
 # install dtbos
 cp seeed-2mic-voicecard.dtbo $OVERLAYS

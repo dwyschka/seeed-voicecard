@@ -44,7 +44,7 @@
         slave_overlay: __overlay__ {
                 compatible = "simple-audio-card";
                 simple-audio-card,format = "i2s";
-                simple-audio-card,name = "seeed-2mic-voicecard"; 
+                simple-audio-card,name = "seeed-2mic-vc";
                 status = "okay";
                 simple-audio-card,widgets =
                         "Microphone", "Mic Jack",

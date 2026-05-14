@@ -46,7 +46,7 @@
 		sound_overlay: __overlay__ {
 			compatible = "seeed-voicecard";
 			seeed-voice-card,format = "dsp_a";
-			seeed-voice-card,name = "seeed-4mic-voicecard"; 
+			seeed-voice-card,name = "seeed-4mic-vc";
 			status = "okay";
 		
 			seeed-voice-card,bitclock-master = <&codec_dai>;
