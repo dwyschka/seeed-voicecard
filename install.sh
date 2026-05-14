@@ -59,61 +59,50 @@ uname_r=$(uname -r)
 # the sources during kernel updates
 marker="0.0.0"
 
-_VER_RUN=
-function get_kernel_version() {
-  local ZIMAGE IMG_OFFSET
-
-  _VER_RUN=""
-  [ -z "$_VER_RUN" ] && {
-    ZIMAGE=/boot/kernel.img
-    [ -f /boot/firmware/vmlinuz ] && ZIMAGE=/boot/firmware/vmlinuz
-    # 64-bit-only kernel package
-    [ ! -f /boot/kernel.img ] && [ -f /boot/kernel8.img ] && ZIMAGE=/boot/kernel8.img
-    IMG_OFFSET=$(LC_ALL=C grep -abo $'\x1f\x8b\x08\x00' $ZIMAGE | head -n 1 | cut -d ':' -f 1)
-    _VER_RUN=$(dd if=$ZIMAGE obs=64K ibs=4 skip=$(( IMG_OFFSET / 4)) 2>/dev/null | zcat | grep -a -m1 "Linux version" | LC_ALL=C sed -e 's/^.*Linux/Linux/' | strings | awk '{ print $3; }')
-  }
-  echo "$_VER_RUN"
-  return 0
-}
+# Detect distro
+if [ -f /etc/os-release ]; then
+  . /etc/os-release
+  OS_ID="${ID}"
+else
+  OS_ID="unknown"
+fi
 
 function check_kernel_headers() {
-  VER_RUN=$(get_kernel_version)
-  VER_HDR=$(dpkg -L raspberrypi-kernel-headers | egrep -m1 "/lib/modules/[^\/]+/build" | awk -F'/' '{ print $4; }')
-  [ "X$VER_RUN" == "X$VER_HDR" ] && {
-    return 0
-  }
-  VER_HDR=$(dpkg -L linux-headers-$VER_RUN | egrep -m1 "/lib/modules/[^\/]+/build" | awk -F'/' '{ print $4; }')
-  [ "X$VER_RUN" == "X$VER_HDR" ] && {
-    return 0
-  }
+  local VER_RUN="$(uname -r)"
+  local HEADERS_DIR="/lib/modules/${VER_RUN}/build"
 
-  # echo RUN=$VER_RUN HDR=$VER_HDR
-  echo " !!! Your kernel version is $VER_RUN"
-  echo "     Not found *** corresponding *** kernel headers with apt-get."
-  echo "     This may occur if you have ran 'rpi-update'."
-  echo " Choose  *** y *** will revert the kernel to version $VER_HDR then continue."
-  echo " Choose  *** N *** will exit without this driver support, by default."
-  read -p "Would you like to proceed? (y/N)" -n 1 -r -s
-  echo
-  if ! [[ $REPLY =~ ^[Yy]$ ]]; then
-    exit 1;
+  if [ -d "$HEADERS_DIR" ]; then
+    return 0
   fi
 
-  apt-get -y --reinstall install raspberrypi-kernel
+  echo " !!! Kernel headers not found for running kernel ${VER_RUN}"
+  echo "     Attempting: apt-get install linux-headers-${VER_RUN}"
+  apt-get -y install "linux-headers-${VER_RUN}" && [ -d "$HEADERS_DIR" ] && return 0
+
+  echo " !!! Could not install kernel headers automatically."
+  echo "     Please install them manually and re-run this script:"
+  echo "       apt-get install linux-headers-\$(uname -r)"
+  exit 1
 }
 
 # update and install required packages
 which apt &>/dev/null
 if [[ $? -eq 0 ]]; then
-  apt update -y
-  # Raspbian kernel packages
-  apt-get -y install raspberrypi-kernel-headers raspberrypi-kernel
-  # Recent Raspbian has 64-bit kernel on 32-bit userspace
-  apt-get -y install gcc-aarch64-linux-gnu
-  # Ubuntu kernel packages
-  apt-get -y install linux-raspi linux-headers-raspi linux-image-raspi
-  apt-get -y install dkms git i2c-tools libasound2-plugins
-  # rpi-update checker
+  apt-get update -y
+  apt-get -y install dkms git i2c-tools libasound2-plugins build-essential
+
+  if [ "$OS_ID" = "raspbian" ] || apt-cache show raspberrypi-kernel-headers &>/dev/null 2>&1; then
+    # Raspberry Pi OS / Raspbian (with Pi repos)
+    apt-get -y install raspberrypi-kernel-headers raspberrypi-kernel
+    apt-get -y install gcc-aarch64-linux-gnu
+  elif [ "$OS_ID" = "ubuntu" ] || apt-cache show linux-headers-raspi &>/dev/null 2>&1; then
+    # Ubuntu for Raspberry Pi
+    apt-get -y install linux-raspi linux-headers-raspi linux-image-raspi
+  else
+    # Debian (Trixie and others)
+    apt-get -y install "linux-headers-$(uname -r)"
+  fi
+
   check_kernel_headers
 fi
 
@@ -123,11 +112,6 @@ if [[ $? -eq 0 ]]; then
   pacman -Syu --needed git gcc automake make dkms linux-raspberrypi-headers i2c-tools
 fi
 
-# locate currently installed kernels (may be different to running kernel if
-# it's just been updated)
-base_ver=$(get_kernel_version)
-base_ver=${base_ver%%[-+]*}
-#kernels="${base_ver}+ ${base_ver}-v7+ ${base_ver}-v7l+"
 kernels=$(uname -r)
 
 function install_module {
@@ -168,8 +152,8 @@ cp seeed-8mic-voicecard.dtbo $OVERLAYS
 
 #install alsa plugins
 # no need this plugin now
-# install -D ac108_plugin/libasound_module_pcm_ac108.so /usr/lib/arm-linux-gnueabihf/alsa-lib/
-rm -f /usr/lib/arm-linux-gnueabihf/alsa-lib/libasound_module_pcm_ac108.so
+ALSA_PLUGIN_DIR="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || echo arm-linux-gnueabihf)/alsa-lib"
+rm -f "${ALSA_PLUGIN_DIR}/libasound_module_pcm_ac108.so"
 
 #set kernel modules
 grep -q "^snd-soc-seeed-voicecard$" /etc/modules || \
