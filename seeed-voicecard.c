@@ -357,7 +357,9 @@ static int simple_util_init_dai(struct snd_soc_dai *dai,
 static inline int simple_util_component_is_codec(struct snd_soc_component *component)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,17,0)
-	return 1;
+	/* endianness field removed; returning 0 makes simple_util_init_dai_link_params
+	 * bail out immediately, which is the correct behaviour for CPU-to-codec links. */
+	return 0;
 #else
 	return component->driver->endianness;
 #endif
