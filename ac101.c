@@ -966,6 +966,16 @@ void ac101_aif_shutdown(struct snd_pcm_substream *substream, struct snd_soc_dai 
 	}
 }
 
+void ac101_shutdown_deferred(struct ac10x_priv *ac10x)
+{
+	struct snd_soc_codec *codec = ac10x->codec;
+
+	if (!codec)
+		return;
+	ac10x->aif1_clken = 1;
+	ac101_aif1clk(codec, SND_SOC_DAPM_POST_PMD, 0);
+}
+
 static int ac101_set_pll(struct snd_soc_dai *codec_dai, int pll_id, int source,
 			unsigned int freq_in, unsigned int freq_out)
 {

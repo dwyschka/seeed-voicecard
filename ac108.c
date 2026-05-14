@@ -1115,22 +1115,27 @@ int ac108_audio_startup(struct snd_pcm_substream *substream,
 	return 0;
 }
 
+static void ac108_shutdown_work_fn(struct work_struct *work)
+{
+	struct ac10x_priv *ac10x = container_of(work, struct ac10x_priv, shutdown_work);
+
+	if (ac10x->shutdown_capture) {
+		ac108_multi_write(MOD_CLK_EN, 0x0, ac10x);
+		ac108_multi_write(MOD_RST_CTRL, 0x0, ac10x);
+	}
+	if (ac10x->shutdown_i2c101)
+		ac101_shutdown_deferred(ac10x);
+}
+
 void ac108_aif_shutdown(struct snd_pcm_substream *substream,
 	struct snd_soc_dai *dai
 ) {
 	struct snd_soc_codec *codec = dai->codec;
 	struct ac10x_priv *ac10x = snd_soc_codec_get_drvdata(codec);
 
-	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
-		/*0x21: Module clock disable <I2S, ADC digital, MIC offset Calibration, ADC analog>*/
-		ac108_multi_write(MOD_CLK_EN, 0x0, ac10x);
-		/*0x22: Module reset asserted <I2S, ADC digital, MIC offset Calibration, ADC analog>*/
-		ac108_multi_write(MOD_RST_CTRL, 0x0, ac10x);
-	}
-
-	if (ac10x->i2c101) {
-		ac101_aif_shutdown(substream, dai);
-	}
+	ac10x->shutdown_capture = (substream->stream == SNDRV_PCM_STREAM_CAPTURE);
+	ac10x->shutdown_i2c101 = (ac10x->i2c101 != NULL);
+	schedule_work(&ac10x->shutdown_work);
 }
 
 int ac108_aif_mute(struct snd_soc_dai *dai, int mute, int direction) {
@@ -1440,6 +1445,7 @@ static int ac108_i2c_probe(struct i2c_client *i2c) {
 			dev_err(&i2c->dev, "Unable to allocate ac10x private data\n");
 			return -ENOMEM;
 		}
+		INIT_WORK(&ac10x->shutdown_work, ac108_shutdown_work_fn);
 	}
 
 	index = (int)i2c_match_id(ac108_i2c_id, i2c)->driver_data;
@@ -1513,6 +1519,7 @@ __ret:
 }
 
 static void ac108_i2c_remove(struct i2c_client *i2c) {
+	cancel_work_sync(&ac10x->shutdown_work);
 	if (ac10x->codec != NULL) {
 		snd_soc_unregister_codec(&ac10x->i2c[_MASTER_INDEX]->dev);
 		ac10x->codec = NULL;

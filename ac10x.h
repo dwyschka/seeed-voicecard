@@ -76,6 +76,9 @@ struct ac10x_priv {
 	u8 aif1_clken;
 
 	struct work_struct codec_resume;
+	struct work_struct shutdown_work;
+	bool shutdown_capture;
+	bool shutdown_i2c101;
 	struct gpio_desc* gpiod_spk_amp_gate;
 
 	#ifdef CONFIG_AC101_SWITCH_DETECT
@@ -122,5 +125,7 @@ int ac101_remove(struct i2c_client *i2c);
 int seeed_voice_card_register_set_clock(int stream, int (*set_clock)(int, struct snd_pcm_substream *, int, struct snd_soc_dai *));
 
 int ac10x_fill_regcache(struct device* dev, struct regmap* map);
+
+void ac101_shutdown_deferred(struct ac10x_priv *ac10x);
 
 #endif//__AC10X_H__
