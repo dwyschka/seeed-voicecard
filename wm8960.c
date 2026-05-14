@@ -1290,7 +1290,9 @@ static const struct snd_soc_codec_driver soc_codec_dev_wm8960 = {
 	#if __NO_SND_SOC_CODEC_DRV
 	.idle_bias_on		= 1,
 	.use_pmdown_time	= 1,
+	#if LINUX_VERSION_CODE < KERNEL_VERSION(6,17,0)
 	.endianness		= 1,
+	#endif
 	#endif
 };
 

@@ -1328,7 +1328,9 @@ static struct snd_soc_codec_driver ac10x_soc_codec_driver = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 	.idle_bias_on 	= 1,
 	.use_pmdown_time 	= 1,
+	#if LINUX_VERSION_CODE < KERNEL_VERSION(6,17,0)
 	.endianness 	= 1,
+	#endif
 #endif
 };
 

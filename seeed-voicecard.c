@@ -356,7 +356,11 @@ static int simple_util_init_dai(struct snd_soc_dai *dai,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,7,0)
 static inline int simple_util_component_is_codec(struct snd_soc_component *component)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,17,0)
+	return 1;
+#else
 	return component->driver->endianness;
+#endif
 }
 
 static int simple_util_init_dai_link_params(struct snd_soc_pcm_runtime *rtd)
