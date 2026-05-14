@@ -544,6 +544,26 @@ static int seeed_voice_card_dai_link_of(struct device_node *node,
 	if (ret < 0)
 		goto dai_link_of_err;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0)
+	/* simple_util_set_dailink_name() now takes simple_util_priv*; inline it */
+	{
+		const char *lname = devm_kasprintf(dev, GFP_KERNEL, "%s-%s",
+						dai_link->cpus->dai_name,
+						#if _SINGLE_CODEC
+						dai_link->codecs->dai_name
+						#else
+						dai_link->codecs[0].dai_name
+						#endif
+		);
+		if (!lname) {
+			ret = -ENOMEM;
+			goto dai_link_of_err;
+		}
+		dai_link->name        = lname;
+		dai_link->stream_name = lname;
+		ret = 0;
+	}
+#else
 	ret = simple_util_set_dailink_name(dev, dai_link,
 						"%s-%s",
 						dai_link->cpus->dai_name,
@@ -553,6 +573,7 @@ static int seeed_voice_card_dai_link_of(struct device_node *node,
 						dai_link->codecs[0].dai_name
 						#endif
 	);
+#endif
 	if (ret < 0)
 		goto dai_link_of_err;
 
@@ -674,7 +695,15 @@ static int seeed_voice_card_parse_of(struct device_node *node,
 			goto card_parse_end;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0)
+	/* simple_util_parse_card_name() now takes simple_util_priv*; use
+	 * snd_soc_of_parse_card_name() directly with the prefixed property. */
+	ret = snd_soc_of_parse_card_name(&priv->snd_card, PREFIX "name");
+	if (ret == -ENOENT)
+		ret = 0;
+#else
 	ret = simple_util_parse_card_name(&priv->snd_card, PREFIX);
+#endif
 	if (ret < 0)
 		goto card_parse_end;
 

@@ -43,5 +43,19 @@
 #define snd_soc_add_codec_controls snd_soc_add_component_controls
 #endif
 
+/*
+ * SND_SOC_DAIFMT_CBM_CFM etc. were deprecated in 5.19 (replaced by
+ * CBP_CFP / CBC_CFC naming) and the deprecated macros were removed in
+ * newer kernels. Re-define them as compatibility aliases when the kernel
+ * is new enough to have the replacement names but no longer provides the
+ * old ones.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,19,0) && !defined(SND_SOC_DAIFMT_CBM_CFM)
+#define SND_SOC_DAIFMT_CBM_CFM SND_SOC_DAIFMT_CBP_CFP
+#define SND_SOC_DAIFMT_CBS_CFS SND_SOC_DAIFMT_CBC_CFC
+#define SND_SOC_DAIFMT_CBM_CFS SND_SOC_DAIFMT_CBP_CFC
+#define SND_SOC_DAIFMT_CBS_CFM SND_SOC_DAIFMT_CBC_CFP
+#endif
+
 #endif//__SOUND_COMPATIBLE_4_18_H__
 
