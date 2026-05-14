@@ -208,14 +208,27 @@ static void work_cb_codec_clk(struct work_struct *work)
 	return;
 }
 
+static int seeed_voice_card_prepare(struct snd_pcm_substream *substream)
+{
+	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+	struct snd_soc_dai *dai = snd_soc_rtd_to_codec(rtd, 0);
+	struct seeed_card_data *priv = snd_soc_card_get_drvdata(rtd->card);
+
+	/* Cancel any pending clock-stop work and re-enable clocks.
+	 * prepare() is sleepable unlike trigger(), so I2C is safe here. */
+	cancel_work_sync(&priv->work_codec_clk);
+	if (_set_clock[SNDRV_PCM_STREAM_CAPTURE])
+		_set_clock[SNDRV_PCM_STREAM_CAPTURE](1, substream, SNDRV_PCM_TRIGGER_START, dai);
+	if (_set_clock[SNDRV_PCM_STREAM_PLAYBACK])
+		_set_clock[SNDRV_PCM_STREAM_PLAYBACK](1, substream, SNDRV_PCM_TRIGGER_START, dai);
+	return 0;
+}
+
 static int seeed_voice_card_trigger(struct snd_pcm_substream *substream, int cmd)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	struct snd_soc_dai *dai = snd_soc_rtd_to_codec(rtd, 0);
 	struct seeed_card_data *priv = snd_soc_card_get_drvdata(rtd->card);
-	#if CONFIG_AC10X_TRIG_LOCK
-	unsigned long flags;
-	#endif
 	int ret = 0;
 
 	dev_dbg(rtd->card->dev, "%s() stream=%s  cmd=%d play:%d, capt:%d\n",
@@ -226,16 +239,7 @@ static int seeed_voice_card_trigger(struct snd_pcm_substream *substream, int cmd
 	case SNDRV_PCM_TRIGGER_START:
 	case SNDRV_PCM_TRIGGER_RESUME:
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
-		if (cancel_work_sync(&priv->work_codec_clk) != 0) {}
-		#if CONFIG_AC10X_TRIG_LOCK
-		/* I know it will degrades performance, but I have no choice */
-		spin_lock_irqsave(&priv->lock, flags);
-		#endif
-		if (_set_clock[SNDRV_PCM_STREAM_CAPTURE]) _set_clock[SNDRV_PCM_STREAM_CAPTURE](1, substream, cmd, dai);
-		if (_set_clock[SNDRV_PCM_STREAM_PLAYBACK]) _set_clock[SNDRV_PCM_STREAM_PLAYBACK](1, substream, cmd, dai);
-		#if CONFIG_AC10X_TRIG_LOCK
-		spin_unlock_irqrestore(&priv->lock, flags);
-		#endif
+		/* clocks were enabled in prepare(); nothing to do here in atomic context */
 		break;
 
 	case SNDRV_PCM_TRIGGER_STOP:
@@ -245,16 +249,9 @@ static int seeed_voice_card_trigger(struct snd_pcm_substream *substream, int cmd
 		if (dai->stream[SNDRV_PCM_STREAM_CAPTURE].active && substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
 			break;
 		}
-
-		/* interrupt environment */
-		if (in_irq() || in_nmi() || in_serving_softirq()) {
-			priv->try_stop = 0;
-			if (0 != schedule_work(&priv->work_codec_clk)) {
-			}
-		} else {
-			if (_set_clock[SNDRV_PCM_STREAM_CAPTURE]) _set_clock[SNDRV_PCM_STREAM_CAPTURE](0, NULL, 0, NULL); /* not using 2nd to 4th arg if 1st == 0 */
-			if (_set_clock[SNDRV_PCM_STREAM_PLAYBACK]) _set_clock[SNDRV_PCM_STREAM_PLAYBACK](0, NULL, 0, NULL); /* not using 2nd to 4th arg if 1st == 0 */
-		}
+		/* Always defer I2C clock teardown to workqueue — trigger is atomic in 6.18 */
+		priv->try_stop = 0;
+		schedule_work(&priv->work_codec_clk);
 		break;
 	default:
 		ret = -EINVAL;
@@ -271,6 +268,7 @@ static struct snd_soc_ops seeed_voice_card_ops = {
 	.startup = seeed_voice_card_startup,
 	.shutdown = seeed_voice_card_shutdown,
 	.hw_params = seeed_voice_card_hw_params,
+	.prepare = seeed_voice_card_prepare,
 	.trigger = seeed_voice_card_trigger,
 };
 
